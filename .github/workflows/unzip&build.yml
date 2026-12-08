@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -21,18 +22,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "Installed platforms:"
+          ls -la "$ANDROID_HOME/platforms"
+          echo "Installed build tools:"
+          ls -la "$ANDROID_HOME/build-tools"
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-
-      - name: Install Android platform and build tools
-        run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - name: Copy web game into Android assets
         run: |

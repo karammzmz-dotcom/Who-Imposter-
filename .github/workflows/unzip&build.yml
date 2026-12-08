@@ -14,58 +14,56 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # Do not use android-actions/setup-android.
-      # Use the SDK already installed on GitHub runners.
-      - name: Verify Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-
-          test -d "$ANDROID_HOME/platforms/android-34"
-          test -d "$ANDROID_HOME/build-tools/34.0.0"
-
-          echo "Android SDK verified!"
-
-      - name: Set up Gradle 8.7
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: Extract project ZIP
+      - name: Find and extract project ZIP
         run: |
           mkdir -p project
-          unzip -oq Who-Imposter-Android-Updated.zip -d project
 
-      - name: Verify project
-        run: |
-          test -f project/web/index.html
-          test -f project/android/settings.gradle
-          test -f project/android/app/build.gradle
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
 
-      - name: Prepare Android assets
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No project ZIP found!"
+            echo "Upload your project ZIP to the repository root."
+            exit 1
+          fi
+
+          echo "Found ZIP: $ZIP_FILE"
+          unzip -oq "$ZIP_FILE" -d project
+
+      - name: Locate Android project
         run: |
-          mkdir -p project/android/app/src/main/assets
-          cp project/web/index.html \
-            project/android/app/src/main/assets/index.html
+          ANDROID_DIR=$(find project -name settings.gradle -printf '%h\n' | head -n 1)
+
+          if [ -z "$ANDROID_DIR" ]; then
+            echo "ERROR: settings.gradle not found!"
+            find project -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
+
+      - name: Prepare web assets
+        run: |
+          mkdir -p "$ANDROID_DIR/app/src/main/assets"
+          cp "$(find project -path '*/web/index.html' -type f | head -n 1)" \
+            "$ANDROID_DIR/app/src/main/assets/index.html"
 
       - name: Build APK
-        working-directory: project/android
         run: |
-          gradle assembleDebug \
-            --no-daemon \
-            --stacktrace
+          cd "$ANDROID_DIR"
+          gradle assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Who-Imposter-Android-APK
-          path: project/android/app/build/outputs/apk/debug/app-debug.apk
+          name: Who-Imposter-APK
+          path: project/**/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

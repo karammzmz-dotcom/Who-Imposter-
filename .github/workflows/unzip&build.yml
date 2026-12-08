@@ -1,5 +1,4 @@
-
-name: Build Who Imposter APK
+name: Build Android APK
 
 on:
   push:
@@ -12,81 +11,40 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      # 1. Checkout repository
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. Install Java 17
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Extract uploaded project ZIP
-      - name: Extract Android project
-        run: |
-          if [ ! -f "Who-Imposter-Android-Updated.zip" ]; then
-            echo "ERROR: Project ZIP not found!"
-            ls -la
-            exit 1
-          fi
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-          mkdir -p project
-
-          unzip -oq Who-Imposter-Android-Updated.zip -d project
-
-          echo "Extracted project files:"
-          find project -maxdepth 5 -type f
-
-      # 4. Verify extracted files
-      - name: Verify project structure
-        run: |
-          test -f project/web/index.html
-          test -f project/android/settings.gradle
-          test -f project/android/build.gradle
-          test -f project/android/app/build.gradle
-          test -f project/android/app/src/main/AndroidManifest.xml
-
-          echo "Project structure verified!"
-
-      # 5. Verify Android SDK
-      - name: Verify Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls -la "$ANDROID_HOME/platforms"
-          ls -la "$ANDROID_HOME/build-tools"
-
-      # 6. Install Gradle
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      # 7. Copy game into Android assets
-      - name: Prepare Android assets
+      - name: Install Android platform and build tools
         run: |
-          mkdir -p project/android/app/src/main/assets
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
-          cp project/web/index.html \
-             project/android/app/src/main/assets/index.html
-
-          echo "Game assets copied successfully!"
-
-      # 8. Build APK
-      - name: Build Android APK
-        working-directory: project/android
+      - name: Copy web game into Android assets
         run: |
-          gradle assembleDebug \
-            --no-daemon \
-            --stacktrace
+          mkdir -p android/app/src/main/assets
+          cp web/index.html android/app/src/main/assets/index.html
 
-      # 9. Upload APK
+      - name: Build debug APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Who-Imposter-Android-APK
-          path: project/android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          name: who-imposter-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

@@ -1,5 +1,5 @@
 
-name: Build Android APK
+name: Build Who Imposter APK
 
 on:
   push:
@@ -14,84 +14,79 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Download repository
+      # 1. Checkout repository
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. Install Java
+      # 2. Install Java 17
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Check Android SDK
-      - name: Verify Android SDK
-        shell: bash
+      # 3. Extract uploaded project ZIP
+      - name: Extract Android project
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-
-          if [ ! -d "$ANDROID_HOME" ]; then
-            echo "ERROR: Android SDK not found!"
+          if [ ! -f "Who-Imposter-Android-Updated.zip" ]; then
+            echo "ERROR: Project ZIP not found!"
+            ls -la
             exit 1
           fi
 
-          echo "Installed platforms:"
-          ls -la "$ANDROID_HOME/platforms" || true
+          mkdir -p project
 
-          echo "Installed build tools:"
-          ls -la "$ANDROID_HOME/build-tools" || true
+          unzip -oq Who-Imposter-Android-Updated.zip -d project
 
-      # 4. Install Gradle
+          echo "Extracted project files:"
+          find project -maxdepth 5 -type f
+
+      # 4. Verify extracted files
+      - name: Verify project structure
+        run: |
+          test -f project/web/index.html
+          test -f project/android/settings.gradle
+          test -f project/android/build.gradle
+          test -f project/android/app/build.gradle
+          test -f project/android/app/src/main/AndroidManifest.xml
+
+          echo "Project structure verified!"
+
+      # 5. Verify Android SDK
+      - name: Verify Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls -la "$ANDROID_HOME/platforms"
+          ls -la "$ANDROID_HOME/build-tools"
+
+      # 6. Install Gradle
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      # 5. Find and copy the game HTML
-      - name: Locate and copy web game
-        shell: bash
+      # 7. Copy game into Android assets
+      - name: Prepare Android assets
         run: |
-          mkdir -p android/app/src/main/assets
+          mkdir -p project/android/app/src/main/assets
 
-          HTML_FILE=$(find . \
-            -type f \
-            -name "index.html" \
-            ! -path "./android/app/src/main/assets/*" \
-            | head -n 1)
+          cp project/web/index.html \
+             project/android/app/src/main/assets/index.html
 
-          if [ -z "$HTML_FILE" ]; then
-            echo "ERROR: index.html not found!"
-            echo "Repository files:"
-            find . -maxdepth 6 -type f
-            exit 1
-          fi
+          echo "Game assets copied successfully!"
 
-          echo "Found game: $HTML_FILE"
-
-          cp "$HTML_FILE" \
-            android/app/src/main/assets/index.html
-
-      # 6. Verify Android project
-      - name: Verify Gradle project
-        run: |
-          test -f android/settings.gradle
-          test -f android/build.gradle
-          test -f android/app/build.gradle
-          test -f android/app/src/main/AndroidManifest.xml
-
-      # 7. Build APK
-      - name: Build debug APK
-        working-directory: android
+      # 8. Build APK
+      - name: Build Android APK
+        working-directory: project/android
         run: |
           gradle assembleDebug \
             --no-daemon \
             --stacktrace
 
-      # 8. Upload APK
+      # 9. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: who-imposter-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Who-Imposter-Android-APK
+          path: project/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

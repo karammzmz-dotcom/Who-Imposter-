@@ -1,4 +1,5 @@
-name: Build Android APK
+
+name: Build Who Imposter APK
 
 on:
   push:
@@ -11,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,30 +23,49 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # Do not use android-actions/setup-android.
+      # Use the SDK already installed on GitHub runners.
+      - name: Verify Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+          test -d "$ANDROID_HOME/platforms/android-34"
+          test -d "$ANDROID_HOME/build-tools/34.0.0"
+
+          echo "Android SDK verified!"
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Install Android platform and build tools
+      - name: Extract project ZIP
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          mkdir -p project
+          unzip -oq Who-Imposter-Android-Updated.zip -d project
 
-      - name: Copy web game into Android assets
+      - name: Verify project
         run: |
-          mkdir -p android/app/src/main/assets
-          cp web/index.html android/app/src/main/assets/index.html
+          test -f project/web/index.html
+          test -f project/android/settings.gradle
+          test -f project/android/app/build.gradle
 
-      - name: Build debug APK
-        working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Prepare Android assets
+        run: |
+          mkdir -p project/android/app/src/main/assets
+          cp project/web/index.html \
+            project/android/app/src/main/assets/index.html
+
+      - name: Build APK
+        working-directory: project/android
+        run: |
+          gradle assembleDebug \
+            --no-daemon \
+            --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: who-imposter-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Who-Imposter-Android-APK
+          path: project/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
